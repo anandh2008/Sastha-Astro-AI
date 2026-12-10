@@ -22,6 +22,13 @@ jobs:
       - name: Prebuild
         working-directory: sastha-astro-ai
         run: npx expo prebuild --platform android --no-install
+      - name: Fix splash color
+        working-directory: sastha-astro-ai
+        run: |
+          f=android/app/src/main/res/values/colors.xml
+          if [ ! -f "$f" ]; then printf '<resources>\n</resources>\n' > "$f"; fi
+          grep -q splashscreen_background "$f" || sed -i 's|</resources>|  <color name="splashscreen_background">#0E1424</color>\n</resources>|' "$f"
+          cat "$f"
       - name: Build APK
         working-directory: sastha-astro-ai
         run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
