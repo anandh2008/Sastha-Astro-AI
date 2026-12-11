@@ -4,7 +4,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Unzip project
@@ -15,23 +15,29 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - name: Engine checks
         working-directory: sastha-astro-ai
-        run: node scripts/test-parse.mjs && node scripts/validate.mjs
+        run: node scripts/test-parse.mjs && node scripts/test-engine.mjs && node scripts/validate.mjs
       - name: Install
         working-directory: sastha-astro-ai
         run: npm install --legacy-peer-deps
       - name: Prebuild
         working-directory: sastha-astro-ai
         run: npx expo prebuild --platform android --no-install
-      - name: Fix splash color
+      - name: Ensure splash color exists
         working-directory: sastha-astro-ai
         run: |
           f=android/app/src/main/res/values/colors.xml
           if [ ! -f "$f" ]; then printf '<resources>\n</resources>\n' > "$f"; fi
-          grep -q splashscreen_background "$f" || sed -i 's|</resources>|  <color name="splashscreen_background">#0E1424</color>\n</resources>|' "$f"
-          cat "$f"
-      - name: Build APK
-        working-directory: sastha-astro-ai
-        run: cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+          grep -q splashscreen_background "$f" || sed -i 's|</resources>|  <color name="splashscreen_background">#0c0a06</color>\n</resources>|' "$f"
+      - name: Build APK (retries when Maven is rate-limited)
+        working-directory: sastha-astro-ai/android
+        run: |
+          chmod +x gradlew
+          for i in 1 2 3 4; do
+            ./gradlew assembleRelease --no-daemon && exit 0
+            echo "Attempt $i failed - waiting before retry"
+            sleep $((i * 60))
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: SasthaAstroAI-apk
